@@ -1,0 +1,36 @@
+name: publish
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Подготовить приложение
+        run: |
+          mkdir myapp
+          echo "print('hello from CI')" > myapp/main.py
+          echo "${{ github.run_number }}" > myapp/VERSION
+
+      - name: Упаковать артефакт
+        run: tar -czf myapp-${{ github.run_number }}.tar.gz -C myapp .
+
+      - name: Опубликовать в Artifactory
+        env:
+          ART_URL: ${{ secrets.ART_URL }}
+          ART_USER: ${{ secrets.ART_USER }}
+          ART_PASSWORD: ${{ secrets.ART_PASSWORD }}
+        run: |
+          CODE=$(curl -sS -o /dev/null -w "%{http_code}" \
+            -u "$ART_USER:$ART_PASSWORD" \
+            -T myapp-${{ github.run_number }}.tar.gz \
+            "$ART_URL/myapp-local/myapp/${{ github.run_number }}/myapp-${{ github.run_number }}.tar.gz")
+          if [ "$CODE" != "201" ]; then
+            echo "Публикация не удалась: HTTP $CODE"
+            exit 1
+          fi
+          echo "Опубликовано, код $CODE"
